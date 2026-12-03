@@ -18,7 +18,7 @@ import MeetingForm from '@/components/MeetingForm';
 import { createMeeting } from '@/lib/actions';
 
 export const metadata: Metadata = {
-  title: 'Create Meeting | Waianae Ward',
+  title: 'Create Meeting',
 };
 
 export default function NewMeetingPage() {

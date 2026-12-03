@@ -5,14 +5,17 @@
  * ----------------------------------------------------------
  * PLAIN ENGLISH: The code that runs on the SERVER when a
  *   bishopric member clicks "Create meeting", "Save changes",
- *   or "Delete". It checks the form, saves to the database,
- *   refreshes the list, and sends the user back to /meetings.
+ *   or "Delete". It checks that someone is signed in, checks
+ *   the form, saves to the database, refreshes the list, and
+ *   sends the user back to /meetings.
  * LOGIC: 'use server' at the very top marks every exported
  *   function in this file as a Server Action. A form can call
  *   one directly with action={...}, with no API route needed.
+ *   W05: each action first calls requireSignedIn().
  * WHY WE NEED IT: The Week 04 assignment requires create,
  *   update, and delete to be handled by Server Actions in
  *   lib/actions.ts, using the live SQL in lib/meetings-db.ts.
+ *   Week 05 adds sign-in, so only the bishopric can change data.
  * LEARNING GAP: A Server Action is like a "private hallway"
  *   only my own forms can use. My HomeBase API routes are the
  *   "front desk" any app can call. Same job (saving data),
@@ -21,14 +24,15 @@
  *   are NOT exported.
  * WHERE THE DATA COMES FROM: The form fields the user typed
  *   (FormData), checked by Zod, then saved to the Neon
- *   "meetings" table through lib/meetings-db.ts.
+ *   "meetings" table through lib/meetings-db.ts. The session
+ *   (who is signed in) comes from auth() in auth.ts.
  * ========================================================== */
 
 /* ----------------------------------------------------------
  * Imports
  * PLAIN ENGLISH: Bring in Zod (the form checker), the Next.js
  *   "refresh" and "go to page" tools, my database functions,
- *   and my types.
+ *   my types, and auth (who is signed in?).
  * LOGIC: The database functions are renamed with "as" because
  *   the Server Actions below use the same names.
  * WHY WE NEED IT: Without renaming, there would be two
@@ -45,6 +49,26 @@ import {
   deleteMeeting as deleteMeetingInDb,
 } from './meetings-db';
 import type { SacramentMeeting, SpeakerItem } from './types';
+import { auth } from '@/auth';
+
+/* ----------------------------------------------------------
+ * requireSignedIn — the second lock (W05)
+ * PLAIN ENGLISH: "Is someone signed in? If not, go to /login."
+ * LOGIC: auth() returns the session or null. If there is a
+ *   user, keep going. If not, redirect() stops the action.
+ * WHY WE NEED IT: proxy.ts guards the PAGES, but a Server
+ *   Action can be called without opening the page. This check
+ *   makes sure no one can create, edit, or delete while
+ *   signed out.
+ * LEARNING GAP: This is AUTHENTICATION (are you signed in?).
+ *   It is not exported, because 'use server' files only export
+ *   Server Actions.
+ * ---------------------------------------------------------- */
+async function requireSignedIn(): Promise<void> {
+  const session = await auth();
+  if (session?.user) return;
+  redirect('/login');
+}
 
 /* ----------------------------------------------------------
  * FieldName + State — what the form gets back
@@ -121,7 +145,7 @@ function parseSpeakers(text: string): SpeakerItem[] {
 function isRealDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return (
-    !Number.isNaN(parsed.getTime()) &&
+    Number.isNaN(parsed.getTime()) === false &&
     parsed.toISOString().slice(0, 10) === value
   );
 }
@@ -280,14 +304,15 @@ function toMeetingData(data: MeetingFormData): Omit<SacramentMeeting, 'id'> {
 
 /* ----------------------------------------------------------
  * createMeeting — Server Action for the "Create meeting" form
- * PLAIN ENGLISH: Check the form → if something is wrong, send
- *   the errors back to the form → if it's good, save it, refresh
- *   the list, and go to /meetings.
- * LOGIC: safeParse() checks without crashing. If it fails,
- *   return a State with field errors (no throw). If the database
- *   fails, log the real error and throw a friendly one, which
- *   error.tsx catches. revalidatePath clears the old cached
- *   list; redirect sends the user to the list.
+ * PLAIN ENGLISH: Make sure someone is signed in → check the
+ *   form → if something is wrong, send the errors back → if
+ *   it's good, save it, refresh the list, and go to /meetings.
+ * LOGIC: requireSignedIn() runs first. safeParse() checks
+ *   without crashing. If it fails, return a State with field
+ *   errors (no throw). If the database fails, log the real
+ *   error and throw a friendly one, which error.tsx catches.
+ *   revalidatePath clears the old cached list; redirect sends
+ *   the user to the list.
  * WHY WE NEED IT: Wired to the create form with useActionState.
  * LEARNING GAP: prevState is required by useActionState (it is
  *   the last State), even though we don't use it. redirect() is
@@ -298,10 +323,12 @@ export async function createMeeting(
   prevState: State,
   formData: FormData
 ): Promise<State> {
+  await requireSignedIn();
+
   const values = readValues(formData);
   const validated = MeetingFormSchema.safeParse(readForm(formData));
 
-  if (!validated.success) {
+  if (validated.success === false) {
     return {
       message: 'Some fields need attention. Please fix the errors below.',
       errors: z.flattenError(validated.error).fieldErrors,
@@ -324,10 +351,11 @@ export async function createMeeting(
  * updateMeeting — Server Action for the edit form
  * PLAIN ENGLISH: Same as create, but changes an existing
  *   meeting instead of adding a new one.
- * LOGIC: The edit page uses updateMeeting.bind(null, id), so
- *   "id" is filled in ahead of time and the form only sends
- *   prevState + formData. If the meeting was deleted meanwhile,
- *   the database returns null and we show a message.
+ * LOGIC: requireSignedIn() runs first. The edit page uses
+ *   updateMeeting.bind(null, id), so "id" is filled in ahead of
+ *   time and the form only sends prevState + formData. If the
+ *   meeting was deleted meanwhile, the database returns null
+ *   and we show a message.
  * WHY WE NEED IT: Wired to the edit form with useActionState.
  * LEARNING GAP: .bind(null, id) is like pre-filling the first
  *   blank on a form. The id comes from the web address
@@ -338,10 +366,12 @@ export async function updateMeeting(
   prevState: State,
   formData: FormData
 ): Promise<State> {
+  await requireSignedIn();
+
   const values = readValues(formData);
   const validated = MeetingFormSchema.safeParse(readForm(formData));
 
-  if (!validated.success) {
+  if (validated.success === false) {
     return {
       message: 'Some fields need attention. Please fix the errors below.',
       errors: z.flattenError(validated.error).fieldErrors,
@@ -358,7 +388,7 @@ export async function updateMeeting(
     throw new Error('We could not save your changes. Please try again.');
   }
 
-  if (!updated) {
+  if (updated === null) {
     return {
       message: 'This meeting no longer exists. It may have been deleted.',
       values,
@@ -372,19 +402,25 @@ export async function updateMeeting(
 
 /* ----------------------------------------------------------
  * deleteMeeting — Server Action for the Delete button
- * PLAIN ENGLISH: Remove one meeting, then refresh the list.
- * LOGIC: The small delete form sends the meeting id in a
- *   hidden box. Check it's a real whole number → delete →
- *   revalidatePath so the card disappears right away.
- * WHY WE NEED IT: Each meeting card has a Delete button.
- * LEARNING GAP: No redirect here, because the user is already
- *   on /meetings. Hidden boxes can be changed by a tricky user,
- *   so the id is checked before it reaches the database.
+ * PLAIN ENGLISH: Make sure someone is signed in, then remove
+ *   one meeting and refresh the list.
+ * LOGIC: requireSignedIn() runs first. The small delete form
+ *   sends the meeting id in a hidden box. Check it's a real
+ *   whole number → delete → revalidatePath so the card
+ *   disappears right away.
+ * WHY WE NEED IT: Each meeting card has a Delete button. A
+ *   signed-out visitor who clicks it is sent to /login instead.
+ * LEARNING GAP: No redirect here after deleting, because the
+ *   user is already on /meetings. Hidden boxes can be changed by
+ *   a tricky user, so the id is checked before it reaches the
+ *   database.
  * ---------------------------------------------------------- */
 export async function deleteMeeting(formData: FormData): Promise<void> {
+  await requireSignedIn();
+
   const id = Number(formData.get('id'));
 
-  if (!Number.isInteger(id) || id < 1 || id > 2147483647) {
+  if (Number.isInteger(id) === false || id < 1 || id > 2147483647) {
     throw new Error('That meeting could not be found.');
   }
 

@@ -23,8 +23,32 @@ import MeetingSearch from '@/components/MeetingSearch';
 import Pagination from '@/components/Pagination';
 import { getMeetings, getMeetingsTotalPages } from '@/lib/meetings-db';
 
+/* ----------------------------------------------------------
+ * metadata — this page's own "folder label" (W05)
+ * PLAIN ENGLISH: The browser tab title, search description, and
+ *   share preview for the All Meetings page.
+ * LOGIC: title is just 'All Meetings'. The root layout's
+ *   template ('%s | Waianae Ward') adds the ward name, so the
+ *   tab shows "All Meetings | Waianae Ward".
+ * WHY WE NEED IT: The W05 assignment requires at least one key
+ *   page with its own title and description.
+ * LEARNING GAP: If I typed '| Waianae Ward' here too, the
+ *   template would add it AGAIN. Also, this page's openGraph
+ *   REPLACES the root layout's whole openGraph bundle (a shallow
+ *   merge), so siteName, type, and locale are listed here too.
+ * ---------------------------------------------------------- */
 export const metadata: Metadata = {
-  title: 'All Meetings | Waianae Ward',
+  title: 'All Meetings',
+  description:
+    'Browse, search, and print every Waianae Ward sacrament meeting program, newest first.',
+  openGraph: {
+    title: 'All Meetings | Waianae Ward',
+    description:
+      'Browse, search, and print every Waianae Ward sacrament meeting program, newest first.',
+    siteName: 'Waianae Ward Sacrament Meeting Planner',
+    type: 'website',
+    locale: 'en_US',
+  },
 };
 
 export default async function MeetingsPage(props: {

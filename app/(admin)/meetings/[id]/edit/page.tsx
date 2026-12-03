@@ -25,7 +25,7 @@ import { formatMeetingDate } from '@/lib/format';
 import { getMeetingById } from '@/lib/meetings-db';
 
 export const metadata: Metadata = {
-  title: 'Edit Meeting | Waianae Ward',
+  title: 'Edit Meeting',
 };
 
 /* The biggest id a Postgres "integer" column can hold. */
